@@ -127,9 +127,13 @@ mod tests {
 
     fn client_hello(server_name: &str) -> Vec<u8> {
         // Generate a real ClientHello with a rustls client
-        let config = rustls::ClientConfig::builder()
-            .with_root_certificates(rustls::RootCertStore::empty())
-            .with_no_client_auth();
+        let config = rustls::ClientConfig::builder_with_provider(
+            rustls::crypto::aws_lc_rs::default_provider().into(),
+        )
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth();
         let server_name: rustls::pki_types::ServerName =
             server_name.to_string().try_into().unwrap();
         let mut client = rustls::ClientConnection::new(Arc::new(config), server_name).unwrap();
