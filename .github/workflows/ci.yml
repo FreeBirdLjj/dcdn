@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   gatekeeper-check:
-    name: gatekeeper-check
+    name: ${{ github.event_name }}/gatekeeper-check
     runs-on: ubuntu-latest
 
     permissions:
@@ -54,7 +54,7 @@ jobs:
           fi
 
   gatekeeper:
-    name: gatekeeper
+    name: ${{ github.event_name }}/gatekeeper
     needs: gatekeeper-check
     if: ${{ needs.gatekeeper-check.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
@@ -65,7 +65,7 @@ jobs:
 
   format:
 
-    name: format
+    name: ${{ github.event_name }}/format
     needs: gatekeeper
     runs-on: ubuntu-latest
 
@@ -85,7 +85,7 @@ jobs:
 
   unit-test:
 
-    name: unit test
+    name: ${{ github.event_name }}/unit-test
     needs: gatekeeper
     runs-on: ubuntu-latest
 
@@ -103,7 +103,7 @@ jobs:
 
   docker:
 
-    name: Docker
+    name: ${{ github.event_name }}/docker
     needs:
       - gatekeeper
       - format
