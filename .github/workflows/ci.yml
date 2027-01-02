@@ -7,17 +7,73 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  gatekeeper-check:
+    name: gatekeeper-check
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+
+    steps:
+      - name: Check for an associated pull request
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.ref_name }}
+        run: |
+          if [[ "$EVENT_NAME" != "push" || "$REF_TYPE" != "branch" ]]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          pr_count=$(gh pr list \
+            --repo "$REPO" \
+            --head "$HEAD_BRANCH" \
+            --state open \
+            --limit 100 \
+            --json isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository == false)] | length')
+
+          if [[ "$pr_count" -gt 0 ]]; then
+            echo "Push to ${HEAD_BRANCH} is associated with an open pull request; skipping CI."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  gatekeeper:
+    name: gatekeeper
+    needs: gatekeeper-check
+    if: ${{ needs.gatekeeper-check.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Allow CI to proceed
+        run: echo "Proceeding with CI"
+
   format:
 
     name: format
+    needs: gatekeeper
     runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v7
 
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
+      uses: actions-rust-lang/setup-rust-toolchain@v2
       with:
         components: rustfmt, clippy
 
@@ -30,13 +86,14 @@ jobs:
   unit-test:
 
     name: unit test
+    needs: gatekeeper
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v7
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: actions-rust-lang/setup-rust-toolchain@v2
 
       - name: Build
         run: cargo build
@@ -48,6 +105,7 @@ jobs:
 
     name: Docker
     needs:
+      - gatekeeper
       - format
       - unit-test
     runs-on: ubuntu-latest
